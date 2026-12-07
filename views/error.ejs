@@ -1,0 +1,7 @@
+<%- include('partials/header', { title: 'Error' }); -%>
+
+<h1>Error: <%= error.message %></h1>
+<h2><%= error.status %></h2>
+<p><%= error.stack %></p>
+
+<%- include('partials/footer'); -%>
