@@ -3,6 +3,9 @@ import * as controller from './controller.js';
 
 const router = express.Router();
 
+// cust_main Category Dropdown
+router.get('/', controller.getShopPage);
+
 router.get('/', (req, res) => {
 	res.render('index', { title: 'CS3425 Course Project' });
 });

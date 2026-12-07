@@ -1,10 +1,27 @@
 /* Husky Store - simple, readable styling */
-:root { --ink: #1d2433; --muted: #5b6475; --line: #d5d9e0; --accent: #1f4e79;
---soft: #f4f6f9;
---ok: #1a7f37; --okbg: #e8f5ec; --err: #b42318; --errbg: #fdecea; }
-* { box-sizing: border-box; }
-body { margin: 0; font: 15px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-color: var(--ink); background: #fff; }
+:root {
+  --ink: #1d2433;
+  --muted: #5b6475;
+  --line: #d5d9e0;
+  --accent: #1f4e79;
+  --soft: #f4f6f9;
+  --ok: #1a7f37;
+  --okbg: #e8f5ec;
+  --err: #b42318;
+  --errbg: #fdecea;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 15px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  color: var(--ink);
+  background: #fff;
+}
+
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 24px;
 background: var(--accent); color: #fff; }
 header a { color: #fff; text-decoration: none; }

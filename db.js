@@ -1,7 +1,7 @@
 import mysql from 'mysql2/promise';
 
 // check for missing environment variables
-const missingConfiguration = ['USERNAME', 'PASSWORD']
+const missingConfiguration = ['DB_USER', 'DB_PASSWORD']
   .filter((name) => !process.env[name]);
 
 if (missingConfiguration.length > 0) {
@@ -16,15 +16,15 @@ let pool;
 try {
   pool = mysql.createPool({
     host: 'classdb.it.mtu.edu',
-    database: process.env.USERNAME,
-    user: process.env.USERNAME,
-    password: process.env.PASSWORD,
+    database: process.env.DB_USER,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
     connectionLimit: 3,
     waitForConnections: true,
   });
 } catch (err) {
   console.error('Unable to connect to the database.');
-  console.error('Check USERNAME and PASSWORD in .env, then try again.\n');
+  console.error('Check DB_USER and DB_PASSWORD in .env, then try again.\n');
   console.error(`Database error: ${err.message}`);
   process.exitCode = 1;
   throw new Error('Database startup failed.');

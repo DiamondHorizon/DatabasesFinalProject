@@ -1,0 +1,25 @@
+<%- include('partials/header', { title: title }); -%>
+
+<% if (user) { %>
+  <p class="welcom">Welcome <%= user.username %>!</p>
+  <span>Signed in as <strong><%= user.username %></strong></span>
+  <form action="/logout" method="POST">
+    <button type="submit">Log out</button>
+  </form>
+<% } else { %>
+  <a href="/login">Log in example</a>
+<% } %>
+
+<h1>Shop by Category</h1>
+<form action="/products" method="GET">
+  <label for="category">Category</label>
+  <select id="category" name="category" required>
+    <option value="" disabled selected>-- choose a category --</option>
+    <% categories.forEach((cat) => { %>
+      <option value="<%= cat.name %>"><%= cat.name %></option>
+    <% }); %>
+  </select>
+  <button type="submit">Show Products</button>
+</form>
+
+<%- include('partials/footer'); -%>

@@ -49,3 +49,18 @@ export function getParameter(req, res) {
 	console.log(`Your parameter id is: ${parameter}`);
 	res.json({ message: 'Hello there!', parameter });
 }
+
+export async function getShopPage(req, res, next) {
+  try {
+    const [categories] = await db.execute(
+      'SELECT name, description FROM Category ORDER BY name'
+    );
+
+    res.render('cust_main', {
+      title: 'Shop by Category',
+      categories,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
