@@ -7,11 +7,17 @@
   <header>
     <h1 class="brand">Husky Store</h1>
     <nav>
-      <a href="shop.ejs">Shop</a>
-      <a href="cart.ejs">Cart (NUMBER)</a>
-      <a href="orders.ejs">My Orders</a>
-      <a href="changePaswword.ejs">Change Password</a>
-      <a href="login.ejs">Logout</a>
+      <% if (user) { %>
+          <a href="cust_main.ejs">Shop</a>
+          <a href="cart.ejs">Cart (NUMBER)</a>
+          <a href="orders.ejs">My Orders</a>
+          <a href="change_password.ejs">Change Password</a>
+          <a href="login.ejs">Logout</a>
+      <% } else { %>
+          <a href="cust_main.ejs">Shop</a>
+          <a href="login.ejs">Logout</a>
+          <a href="register.ejs">Register</a>
+      <% } %>
     </nav>
   </header>
   <body>

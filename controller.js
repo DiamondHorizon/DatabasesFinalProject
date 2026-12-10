@@ -50,7 +50,7 @@ export function getParameter(req, res) {
 	res.json({ message: 'Hello there!', parameter });
 }
 
-export async function getShopPage(req, res, next) {
+export async function getCategories(req, res, next) {
   try {
     const [categories] = await db.execute(
       'SELECT name, description FROM Category ORDER BY name'
@@ -59,6 +59,44 @@ export async function getShopPage(req, res, next) {
     res.render('cust_main', {
       title: 'Shop by Category',
       categories,
+	  products: [],
+	  selectedCategory: '',
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getProductsByCategory(req, res, next) {
+	try {
+    const selectedCategory = (req.query.category || '').trim();
+
+    const [categories] = await db.execute(
+      'SELECT name, description FROM Category ORDER BY name'
+    );
+
+    if (!selectedCategory) {
+      return res.render('cust_main', {
+        title: 'Shop by Category',
+        categories,
+        products: [],
+        selectedCategory: '',
+      });
+    }
+
+    const [products] = await db.execute(
+      `SELECT *
+       FROM Product
+       WHERE category = ? AND discontinued = false
+       ORDER BY name`,
+      [selectedCategory]
+    );
+
+    res.render('cust_main', {
+      title: `Shop - ${selectedCategory}`,
+      categories,
+      products,
+      selectedCategory,
     });
   } catch (error) {
     next(error);

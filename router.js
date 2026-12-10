@@ -4,11 +4,9 @@ import * as controller from './controller.js';
 const router = express.Router();
 
 // cust_main Category Dropdown
-router.get('/', controller.getShopPage);
+router.get('/', controller.getCategories);
 
-router.get('/', (req, res) => {
-	res.render('index', { title: 'CS3425 Course Project' });
-});
+router.get('/products', controller.getProductsByCategory);
 
 // database connection example
 router.get('/dbtest', controller.getDatabaseTest);

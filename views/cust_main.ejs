@@ -1,25 +1,64 @@
 <%- include('partials/header', { title: title }); -%>
 
 <% if (user) { %>
-  <p class="welcom">Welcome <%= user.username %>!</p>
-  <span>Signed in as <strong><%= user.username %></strong></span>
-  <form action="/logout" method="POST">
-    <button type="submit">Log out</button>
-  </form>
-<% } else { %>
-  <a href="/login">Log in example</a>
+  <p class="welcome">Welcome <%= user.username %>!</p>
 <% } %>
 
 <h1>Shop by Category</h1>
 <form action="/products" method="GET">
   <label for="category">Category</label>
   <select id="category" name="category" required>
-    <option value="" disabled selected>-- choose a category --</option>
+    <option value="" disabled <%= !selectedCategory ? 'selected' : '' %>>-- choose a category --</option>
     <% categories.forEach((cat) => { %>
-      <option value="<%= cat.name %>"><%= cat.name %></option>
+      <option value="<%= cat.name %>" <%= cat.name === selectedCategory ? 'selected' : '' %>>
+        <%= cat.name %>
+      </option>
     <% }); %>
   </select>
   <button type="submit">Show Products</button>
 </form>
+<% if (!user) { %>
+  <p><a href="/login">Log in</a> to add products to your cart</p>
+<% } %>
+<% if (selectedCategory) { %>
+  <h2>Products in <%= selectedCategory %></h2>
+
+  <% if (products.length === 0) { %>
+    <p>No active products found in this category.</p>
+  <% } else { %>
+    <table>
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th>Description</th>
+          <th>Price</th>
+          <th>In Stock</th>
+          <% if (user) { %>
+            <th>Add to Cart</th>
+          <% } %>
+        </tr>
+      </thead>
+      <tbody>
+        <% products.forEach((product) => { %>
+          <tr>
+            <td><%= product.name %></td>
+            <td><%= product.description %></td>
+            <td class="num">$<%= Number(product.price).toFixed(2) %></td>
+            <td class="num"><%= product.stock %></td>
+            <% if (user) { %>
+              <td>
+                <form action="/cart/add" method="POST">
+                  <input type="hidden" name="productId" value="<%= product.product_id %>">
+                  <input type="number" name="quantity" min="1" value="1" required>
+                  <button type="submit">Add to cart</button>
+                </form>
+              </td>
+            <% } %>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  <% } %>
+<% } %>
 
 <%- include('partials/footer'); -%>
