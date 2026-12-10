@@ -102,3 +102,79 @@ export async function getProductsByCategory(req, res, next) {
     next(error);
   }
 }
+
+export async function postAddToCart(req, res, next) {
+  try {
+    if (!req.session?.user) {
+      return res.redirect('/login');
+    }
+
+	const customerId = req.session.user.customer_id ?? req.session.user.id;
+    const productId = Number.parseInt(req.body.productId, 10);
+    const quantity = Number.parseInt(req.body.quantity, 10);
+    const category = (req.body.category || '').trim();
+    const redirectUrl = category
+      ? `/products?category=${encodeURIComponent(category)}`
+      : '/';
+
+	if (!customerId) {
+      req.session.flash = { type: 'error', text: 'Customer account not found in session.' };
+      return res.redirect(redirectUrl);
+    }
+
+    if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 1) {
+      req.session.flash = { type: 'err', text: 'Please enter a valid quantity.' };
+      return res.redirect(redirectUrl);
+    }
+
+    // Verify the product exists, is not discontinued, and there is enough stock
+    const [rows] = await db.execute(
+      'SELECT product_id, name, price, stock FROM Product WHERE product_id = ? AND discontinued = false',
+      [productId]
+    );
+
+    if (rows.length === 0) {
+      req.session.flash = {
+		type: 'error',
+		text: 'That product is no longer available.'
+	  };
+      return res.redirect(redirectUrl);
+    }
+
+    const product = rows[0];
+
+	// Check if the customer already has this product in their shopping cart
+	const [cartRows] = await db.execute(
+      'SELECT quantity FROM InShoppingCartOf WHERE customer_id = ? AND product_id = ?',
+      [customerId, productId]
+    );
+
+    const existingQty = cartRows.length > 0 ? Number(cartRows[0].quantity) : 0;
+    const newQty = existingQty + quantity;
+
+    if (newQty > product.stock) {
+      req.session.flash = {
+        type: 'error',
+        text: `Only ${product.stock} of "${product.name}" available in stock.`,
+      };
+      return res.redirect(redirectUrl);
+    }
+
+    // Insert a new cart row or add to the existing quantity
+    await db.execute(
+      `INSERT INTO InShoppingCartOf (customer_id, product_id, quantity)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)`,
+      [customerId, productId, quantity]
+    );
+
+    req.session.flash = {
+      type: 'ok',
+      text: `Added ${quantity} × ${product.name} to your cart.`,
+    };
+
+    res.redirect(redirectUrl);
+  } catch (error) {
+    next(error);
+  }
+}

@@ -5,8 +5,10 @@ const router = express.Router();
 
 // cust_main Category Dropdown
 router.get('/', controller.getCategories);
-
 router.get('/products', controller.getProductsByCategory);
+
+// Add to cart
+router.post('/cart/add', controller.postAddToCart);
 
 // database connection example
 router.get('/dbtest', controller.getDatabaseTest);

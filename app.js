@@ -30,6 +30,8 @@ app.use(session({
 // make logged-in user info available to all templates on each request
 app.use((req, res, next) => {
   res.locals.user = req.session.user || null;
+  res.locals.flash = req.session.flash || null;
+  delete req.session.flash;
   next();
 });
 // everything in public/ can be accessed by a client directly through the URL, e.g. /stylesheets/style.css
