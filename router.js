@@ -7,6 +7,11 @@ const router = express.Router();
 router.get('/', controller.getCategories);
 router.get('/products', controller.getProductsByCategory);
 
+// Items in cart count
+router.get('/cart', controller.getCart);
+router.post('/cart/update', controller.postUpdateCart);
+router.post('/cart/remove', controller.postRemoveFromCart);
+
 // Add to cart
 router.post('/cart/add', controller.postAddToCart);
 

@@ -9,7 +9,7 @@
     <nav>
       <% if (user) { %>
           <a href="cust_main.ejs">Shop</a>
-          <a href="cart.ejs">Cart (NUMBER)</a>
+          <a href="/cart">Cart (<%= cartCount %>)</a>
           <a href="orders.ejs">My Orders</a>
           <a href="change_password.ejs">Change Password</a>
           <a href="login.ejs">Logout</a>
