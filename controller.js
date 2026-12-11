@@ -1,4 +1,5 @@
 import db from './db.js';
+import bcrypt from 'bcrypt';
 
 // database connection example
 export async function getDatabaseTest(req, res, next) {
@@ -15,18 +16,41 @@ export async function getDatabaseTest(req, res, next) {
 	}
 }
 
-// example login and session use
-export function postLogin(req, res) {
-	const { username, password } = req.body;
+export async function postLogin(req, res, next) {
+	try {
+		const username = (req.body.username || '').trim();
+		const password = req.body.password || '';
 
-	// Replace this example check with database-backed authentication.
-	if (username && password) {
-		req.session.user = { username };
+		if (!username || !password) {
+			return res.status(400).send('Username and password are required.');
+		}
+
+ 		const [rows] = await db.execute(
+			'SELECT customer_id, username, password FROM Customer WHERE username = ?',
+			[username]
+		);
+
+		if (rows.length === 0) {
+			return res.status(401).send('Invalid username.');
+		}
+
+		const customer = rows[0];
+    const isMatch = await bcrypt.compare(password, customer.password);
+
+		if (!isMatch) {
+			return res.status(401).send('Invalid password.');
+		}
+
+		req.session.user = {
+			customer_id: customer.customer_id,
+			username: customer.username,
+			role: 'customer',
+		};
+
 		res.redirect('/');
-		return;
+	} catch (error) {
+		next(error);
 	}
-
-	res.status(400).send('Invalid username or password');
 }
 
 // logout example
