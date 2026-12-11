@@ -24,8 +24,6 @@
   <p><a href="/login">Log in</a> to add products to your cart</p>
 <% } %>
 <% if (selectedCategory) { %>
-  <h2>Products in <%= selectedCategory %></h2>
-
   <% if (products.length === 0) { %>
     <p>No active products found for this category.</p>
   <% } else { %>
@@ -50,11 +48,11 @@
             <td class="num"><%= product.stock %></td>
             <% if (user) { %>
               <td>
-                <form action="/cart/add" method="POST">
+                <form class="inline" action="/cart/add" method="POST">
                   <input type="hidden" name="productId" value="<%= product.product_id %>">
                   <input type="hidden" name="category" value="<%= selectedCategory %>">
                   <input type="number" name="quantity" min="1" value="1" required>
-                  <button type="submit">Add to cart</button>
+                  <button type="submit" type="small">Add to cart</button>
                 </form>
               </td>
             <% } %>

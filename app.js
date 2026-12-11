@@ -28,12 +28,30 @@ app.use(session({
 }));
 
 // make logged-in user info available to all templates on each request
-app.use((req, res, next) => {
-  res.locals.user = req.session.user || null;
-  res.locals.flash = req.session.flash || null;
-  delete req.session.flash;
-  next();
+app.use(async (req, res, next) => {
+  try {
+    res.locals.user = req.session.user || null;
+    res.locals.flash = req.session.flash || null;
+    delete req.session.flash;
+
+    const customerId = req.session.user?.customer_id ?? req.session.user?.id;
+    if (!customerId) {
+      res.locals.cartCount = 0;
+      return next();
+    }
+
+    const [rows] = await pool.execute(
+      'SELECT COALESCE(SUM(quantity), 0) AS total_items FROM InShoppingCartOf WHERE customer_id = ?',
+      [customerId]
+    );
+
+    res.locals.cartCount = Number(rows[0]?.total_items) || 0;
+    next();
+  } catch (error) {
+    next(error);
+  }
 });
+
 // everything in public/ can be accessed by a client directly through the URL, e.g. /stylesheets/style.css
 app.use(express.static('./public'));
 

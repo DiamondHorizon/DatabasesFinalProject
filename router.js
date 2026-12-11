@@ -3,9 +3,16 @@ import * as controller from './controller.js';
 
 const router = express.Router();
 
-// Partner's routes (untouched)
+// Partner's routes
 router.get('/', controller.getCategories);
 router.get('/products', controller.getProductsByCategory);
+
+// Items in cart
+router.get('/cart', controller.getCart);
+router.post('/cart/update', controller.postUpdateCart);
+router.post('/cart/remove', controller.postRemoveFromCart);
+
+// Add to cart
 router.post('/cart/add', controller.postAddToCart);
 
 // Customer registration

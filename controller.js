@@ -324,3 +324,147 @@ export async function postAddToCart(req, res, next) {
     next(error);
   }
 }
+
+export async function getCart(req, res, next) {
+  try {
+    if (!req.session?.user) {
+      return res.redirect('/login');
+    }
+
+    const customerId = req.session.user.customer_id ?? req.session.user.id;
+    const [rows] = await db.execute(
+      `SELECT p.product_id,
+              p.name,
+              p.price,
+              c.quantity
+       FROM InShoppingCartOf c
+       JOIN Product p ON c.product_id = p.product_id
+       WHERE c.customer_id = ?
+       ORDER BY p.name`,
+      [customerId]
+    );
+
+    const items = rows.map((row) => {
+    const price = Number(row.price);
+    const quantity = Number(row.quantity);
+    return {
+      ...row,
+      price,
+      quantity,
+      subtotal: price * quantity,
+    };
+  });
+
+  const total = items.reduce((sum, item) => sum + item.subtotal, 0);
+
+  res.render('cart', {
+    title: 'Your Shopping Cart',
+    items,
+    total,
+  });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postUpdateCart(req, res, next) {
+  try {
+    if (!req.session?.user) {
+      return res.redirect('/login');
+    }
+
+    const customerId = req.session.user.customer_id ?? req.session.user.id;
+    const productId = Number.parseInt(req.body.productId, 10);
+    const quantity = Number.parseInt(req.body.quantity, 10);
+
+    if (!customerId) {
+      req.session.flash = { type: 'error', text: 'Customer account not found in session.' };
+      return res.redirect('/cart');
+    }
+
+    if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 0) {
+      req.session.flash = { type: 'error', text: 'Please enter a valid quantity.' };
+      return res.redirect('/cart');
+    }
+
+    if (quantity === 0) {
+      await db.execute(
+        'DELETE FROM InShoppingCartOf WHERE customer_id = ? AND product_id = ?',
+        [customerId, productId]
+      );
+      req.session.flash = { type: 'ok', text: 'Removed item from your cart.' };
+      return res.redirect('/cart');
+    }
+
+    const [productRows] = await db.execute(
+      'SELECT name, stock FROM Product WHERE product_id = ?',
+      [productId]
+    );
+
+    if (productRows.length === 0) {
+      req.session.flash = { type: 'error', text: 'Product not found.' };
+      return res.redirect('/cart');
+    }
+
+    const product = productRows[0];
+    if (quantity > Number(product.stock)) {
+      req.session.flash = {
+        type: 'error',
+        text: `Only ${product.stock} of "${product.name}" available in stock.`,
+      };
+      return res.redirect('/cart');
+    }
+
+    const [result] = await db.execute(
+      'UPDATE InShoppingCartOf SET quantity = ? WHERE customer_id = ? AND product_id = ?',
+      [quantity, customerId, productId]
+    );
+
+    if (result.affectedRows === 0) {
+      req.session.flash = { type: 'error', text: 'Item was not in your cart.' };
+      return res.redirect('/cart');
+    }
+
+    req.session.flash = {
+      type: 'ok',
+      text: `Updated quantity for ${product.name} to ${quantity}.`,
+    };
+    res.redirect('/cart');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postRemoveFromCart(req, res, next) {
+  try {
+    if (!req.session?.user) {
+      return res.redirect('/login');
+    }
+
+    const customerId = req.session.user.customer_id ?? req.session.user.id;
+    const productId = Number.parseInt(req.body.productId, 10);
+
+    if (!customerId) {
+      req.session.flash = { type: 'error', text: 'Customer account not found in session.' };
+      return res.redirect('/cart');
+    }
+
+    if (!Number.isInteger(productId)) {
+      req.session.flash = { type: 'error', text: 'Invalid product.' };
+      return res.redirect('/cart');
+    }
+
+    const [result] = await db.execute(
+      'DELETE FROM InShoppingCartOf WHERE customer_id = ? AND product_id = ?',
+      [customerId, productId]
+    );
+
+    req.session.flash = result.affectedRows > 0
+      ? { type: 'ok', text: 'Removed item from your cart.' }
+      : { type: 'error', text: 'Item was not in your cart.' };
+
+    res.redirect('/cart');
+  } catch (error) {
+    next(error);
+  }
+}
