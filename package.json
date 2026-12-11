@@ -14,5 +14,8 @@
     "http-errors": "^2.0.1",
     "morgan": "^1.12.1",
     "mysql2": "^3.24.6"
+  },
+  "allowScripts": {
+    "bcrypt@6.0.0": true
   }
 }

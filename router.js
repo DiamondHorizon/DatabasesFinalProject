@@ -13,11 +13,10 @@ router.post('/cart/add', controller.postAddToCart);
 // database connection example
 router.get('/dbtest', controller.getDatabaseTest);
 
-// login and session use examples
-router.get('/login', (req, res) => {
-	res.render('login', { title: 'Login' });
-});
+// login and session use
+router.get('/login', controller.getLogin);
 router.post('/login', controller.postLogin);
+router.get('/logout', controller.getLogoutConfirm);
 router.post('/logout', controller.postLogout);
 
 // url parameter example
