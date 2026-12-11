@@ -1,0 +1,35 @@
+<%- include('partials/header', { title }) %>
+
+<h1>Create an account</h1>
+
+<% if (typeof error !== 'undefined' && error) { %>
+  <p class="msg error"><%= error %></p>
+<% } %>
+
+<form class="box" action="/register" method="POST">
+  <label>Username
+    <input type="text" name="username" maxlength="15" value="<%= form.username || '' %>" required>
+  </label>
+  <label>Password (at least 8 characters)
+    <input type="password" name="password" minlength="8" required>
+  </label>
+  <label>Confirm password
+    <input type="password" name="confirm_password" minlength="8" required>
+  </label>
+  <label>First name
+    <input type="text" name="first_name" maxlength="15" value="<%= form.first_name || '' %>">
+  </label>
+  <label>Last name
+    <input type="text" name="last_name" maxlength="15" value="<%= form.last_name || '' %>">
+  </label>
+  <label>Email
+    <input type="email" name="email" maxlength="30" value="<%= form.email || '' %>" required>
+  </label>
+  <label>Shipping address
+    <input type="text" name="shipping_address" maxlength="100" value="<%= form.shipping_address || '' %>">
+  </label>
+  <button type="submit">Register</button>
+  <a class="button secondary" href="/">Cancel</a>
+</form>
+
+<%- include('partials/footer') %>

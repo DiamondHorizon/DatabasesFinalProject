@@ -1,5 +1,7 @@
-import bcrypt from 'bcrypt'; 
 import db from './db.js';
+import bcrypt from 'bcrypt';
+
+const SALT_ROUNDS = 10;
 
 // database connection example
 export async function getDatabaseTest(req, res, next) {
@@ -16,13 +18,112 @@ export async function getDatabaseTest(req, res, next) {
 	}
 }
 
+// ==========================================
+// CUSTOMER REGISTRATION
+// ==========================================
+export function getRegister(req, res) {
+	if (req.session.user) {
+		return res.redirect('/');
+	}
+
+	res.render('register', {
+		title: 'Create an account',
+		error: null,
+		form: {},
+	});
+}
+
+export async function postRegister(req, res, next) {
+	try {
+		const username = (req.body.username || '').trim();
+		const password = req.body.password || '';
+		const confirmPassword = req.body.confirm_password || '';
+		const firstName = (req.body.first_name || '').trim();
+		const lastName = (req.body.last_name || '').trim();
+		const email = (req.body.email || '').trim();
+		const shippingAddress = (req.body.shipping_address || '').trim();
+
+		if (!username || !password || !email) {
+			return res.render('register', {
+				title: 'Create an account',
+				error: 'Username, email, and password are required.',
+				form: req.body,
+			});
+		}
+
+		if (password.length < 8) {
+			return res.render('register', {
+				title: 'Create an account',
+				error: 'Password must be at least 8 characters.',
+				form: req.body,
+			});
+		}
+
+		if (password !== confirmPassword) {
+			return res.render('register', {
+				title: 'Create an account',
+				error: 'The two passwords do not match.',
+				form: req.body,
+			});
+		}
+
+		const [existingUser] = await db.execute(
+			'SELECT customer_id FROM Customer WHERE username = ?',
+			[username]
+		);
+		if (existingUser.length > 0) {
+			return res.render('register', {
+				title: 'Create an account',
+				error: 'That username is already taken.',
+				form: req.body,
+			});
+		}
+
+		const [existingEmail] = await db.execute(
+			'SELECT customer_id FROM Customer WHERE email = ?',
+			[email]
+		);
+		if (existingEmail.length > 0) {
+			return res.render('register', {
+				title: 'Create an account',
+				error: 'That email address is already registered.',
+				form: req.body,
+			});
+		}
+
+		const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
+
+		await db.execute(
+			`INSERT INTO Customer (username, first_name, last_name, email, password, shipping_address)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+			[username, firstName, lastName, email, hashedPassword, shippingAddress]
+		);
+
+		req.session.flash = {
+			type: 'ok',
+			text: 'Your account was created. Please log in.',
+		};
+		res.redirect('/login');
+	} catch (error) {
+		next(error);
+	}
+}
+
+// ==========================================
+// CUSTOMER LOGIN & LOGOUT
+// ==========================================
 export function getLogin(req, res) {
 	if (req.session.user) {
-		return res.redirect(req.session.user.role === 'employee' ? '/employee' : '/');
+		return res.redirect('/');
 	}
+
 	const msg = req.session.flash || null;
 	delete req.session.flash;
-	res.render('login', { title: 'Customer login', msg });
+
+	res.render('login', {
+		title: 'Customer login',
+		msg,
+	});
 }
 
 export async function postLogin(req, res, next) {
@@ -38,14 +139,14 @@ export async function postLogin(req, res, next) {
 		}
 
 		const [rows] = await db.execute(
-			'SELECT customer_id, username, first_name, last_name, password FROM Customer WHERE username = ?',
+			'SELECT customer_id, username, password FROM Customer WHERE username = ?',
 			[username]
 		);
 
 		if (rows.length === 0) {
 			return res.render('login', {
 				title: 'Customer login',
-				msg: { type: 'error', text: 'Wrong username or password.' },
+				msg: { type: 'error', text: 'Invalid username.' },
 			});
 		}
 
@@ -55,14 +156,13 @@ export async function postLogin(req, res, next) {
 		if (!isMatch) {
 			return res.render('login', {
 				title: 'Customer login',
-				msg: { type: 'error', text: 'Wrong username or password.' },
+				msg: { type: 'error', text: 'Invalid password.' },
 			});
 		}
 
 		req.session.user = {
 			customer_id: customer.customer_id,
 			username: customer.username,
-			fullName: `${customer.first_name || ''} ${customer.last_name || ''}`.trim() || customer.username,
 			role: 'customer',
 		};
 
@@ -72,13 +172,7 @@ export async function postLogin(req, res, next) {
 	}
 }
 
-export function getLogoutConfirm(req, res) {
-	if (!req.session.user || req.session.user.role !== 'customer') {
-		return res.redirect('/login');
-	}
-	res.render('logout', { title: 'Log out', cartCount: 0 });
-}
-
+// logout example
 export function postLogout(req, res, next) {
 	req.session.destroy((error) => {
 		if (error) {
@@ -87,7 +181,7 @@ export function postLogout(req, res, next) {
 		}
 
 		res.clearCookie('connect.sid');
-		res.redirect('/');
+		res.redirect('/login');
 	});
 }
 
@@ -99,112 +193,134 @@ export function getParameter(req, res) {
 	res.json({ message: 'Hello there!', parameter });
 }
 
+// ==========================================
+// PARTNER'S WORK (UNTOUCHED)
+// ==========================================
 export async function getCategories(req, res, next) {
-	try {
-		const [categories] = await db.execute(
-			'SELECT name, description FROM Category ORDER BY name'
-		);
+  try {
+    const [categories] = await db.execute(
+      'SELECT name, description FROM Category ORDER BY name'
+    );
 
-		res.render('cust_main', {
-			title: 'Shop by Category',
-			categories,
-			products: [],
-			selectedCategory: '',
-		});
-	} catch (error) {
-		next(error);
-	}
+    res.render('cust_main', {
+      title: 'Shop by Category',
+      categories,
+	  products: [],
+	  selectedCategory: '',
+    });
+  } catch (error) {
+    next(error);
+  }
 }
 
 export async function getProductsByCategory(req, res, next) {
 	try {
-		const selectedCategory = (req.query.category || '').trim();
+    const selectedCategory = (req.query.category || '').trim();
 
-		const [categories] = await db.execute(
-			'SELECT name, description FROM Category ORDER BY name'
-		);
+    const [categories] = await db.execute(
+      'SELECT name, description FROM Category ORDER BY name'
+    );
 
-		if (!selectedCategory) {
-			return res.render('cust_main', {
-				title: 'Shop by Category',
-				categories,
-				products: [],
-				selectedCategory: '',
-			});
-		}
+    if (!selectedCategory) {
+      return res.render('cust_main', {
+        title: 'Shop by Category',
+        categories,
+        products: [],
+        selectedCategory: '',
+      });
+    }
 
-		const [products] = await db.execute(
-			`SELECT *
+    const [products] = await db.execute(
+      `SELECT *
        FROM Product
        WHERE category = ? AND discontinued = false
        ORDER BY name`,
-			[selectedCategory]
-		);
+      [selectedCategory]
+    );
 
-		res.render('cust_main', {
-			title: `Shop - ${selectedCategory}`,
-			categories,
-			products,
-			selectedCategory,
-		});
-	} catch (error) {
-		next(error);
-	}
+    res.render('cust_main', {
+      title: `Shop - ${selectedCategory}`,
+      categories,
+      products,
+      selectedCategory,
+    });
+  } catch (error) {
+    next(error);
+  }
 }
 
 export async function postAddToCart(req, res, next) {
-	try {
-		if (!req.session?.user) {
-			return res.redirect('/login');
-		}
+  try {
+    if (!req.session?.user) {
+      return res.redirect('/login');
+    }
 
-		const customerId = req.session.user.customer_id ?? req.session.user.id;
-		const productId = Number.parseInt(req.body.productId, 10);
-		const quantity = Number.parseInt(req.body.quantity, 10);
-		const category = (req.body.category || '').trim();
-		const redirectUrl = category
-			? `/products?category=${encodeURIComponent(category)}`
-			: '/';
+	const customerId = req.session.user.customer_id ?? req.session.user.id;
+    const productId = Number.parseInt(req.body.productId, 10);
+    const quantity = Number.parseInt(req.body.quantity, 10);
+    const category = (req.body.category || '').trim();
+    const redirectUrl = category
+      ? `/products?category=${encodeURIComponent(category)}`
+      : '/';
 
-		if (!customerId) {
-			req.session.flash = { type: 'error', text: 'Customer account not found in session.' };
-			return res.redirect(redirectUrl);
-		}
+	if (!customerId) {
+      req.session.flash = { type: 'error', text: 'Customer account not found in session.' };
+      return res.redirect(redirectUrl);
+    }
 
-		if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 1) {
-			req.session.flash = { type: 'error', text: 'Please enter a valid quantity.' };
-			return res.redirect(redirectUrl);
-		}
+    if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 1) {
+      req.session.flash = { type: 'err', text: 'Please enter a valid quantity.' };
+      return res.redirect(redirectUrl);
+    }
 
-		const [rows] = await db.execute(
-			'SELECT product_id, name, price, stock FROM Product WHERE product_id = ? AND discontinued = false',
-			[productId]
-		);
+    // Verify the product exists, is not discontinued, and there is enough stock
+    const [rows] = await db.execute(
+      'SELECT product_id, name, price, stock FROM Product WHERE product_id = ? AND discontinued = false',
+      [productId]
+    );
 
-		if (rows.length === 0) {
-			req.session.flash = {
-				type: 'error',
-				text: 'That product is no longer available.',
-			};
-			return res.redirect(redirectUrl);
-		}
+    if (rows.length === 0) {
+      req.session.flash = {
+		type: 'error',
+		text: 'That product is no longer available.'
+	  };
+      return res.redirect(redirectUrl);
+    }
 
-		const product = rows[0];
+    const product = rows[0];
 
-		await db.execute(
-			`INSERT INTO InShoppingCartOf (customer_id, product_id, quantity)
+	// Check if the customer already has this product in their shopping cart
+	const [cartRows] = await db.execute(
+      'SELECT quantity FROM InShoppingCartOf WHERE customer_id = ? AND product_id = ?',
+      [customerId, productId]
+    );
+
+    const existingQty = cartRows.length > 0 ? Number(cartRows[0].quantity) : 0;
+    const newQty = existingQty + quantity;
+
+    if (newQty > product.stock) {
+      req.session.flash = {
+        type: 'error',
+        text: `Only ${product.stock} of "${product.name}" available in stock.`,
+      };
+      return res.redirect(redirectUrl);
+    }
+
+    // Insert a new cart row or add to the existing quantity
+    await db.execute(
+      `INSERT INTO InShoppingCartOf (customer_id, product_id, quantity)
        VALUES (?, ?, ?)
        ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)`,
-			[customerId, productId, quantity]
-		);
+      [customerId, productId, quantity]
+    );
 
-		req.session.flash = {
-			type: 'ok',
-			text: `Added ${quantity} × ${product.name} to your cart.`,
-		};
+    req.session.flash = {
+      type: 'ok',
+      text: `Added ${quantity} × ${product.name} to your cart.`,
+    };
 
-		res.redirect(redirectUrl);
-	} catch (error) {
-		next(error);
-	}
+    res.redirect(redirectUrl);
+  } catch (error) {
+    next(error);
+  }
 }

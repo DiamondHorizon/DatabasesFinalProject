@@ -3,23 +3,22 @@ import * as controller from './controller.js';
 
 const router = express.Router();
 
-// cust_main Category Dropdown
+// Partner's routes (untouched)
 router.get('/', controller.getCategories);
 router.get('/products', controller.getProductsByCategory);
-
-// Add to cart
 router.post('/cart/add', controller.postAddToCart);
 
-// database connection example
-router.get('/dbtest', controller.getDatabaseTest);
+// Customer registration
+router.get('/register', controller.getRegister);
+router.post('/register', controller.postRegister);
 
-// login and session use
+// Customer login & logout
 router.get('/login', controller.getLogin);
 router.post('/login', controller.postLogin);
-router.get('/logout', controller.getLogoutConfirm);
 router.post('/logout', controller.postLogout);
 
-// url parameter example
+// Template examples
+router.get('/dbtest', controller.getDatabaseTest);
 router.get('/params/:id', controller.getParameter);
 
 export default router;
