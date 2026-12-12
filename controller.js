@@ -421,13 +421,13 @@ export async function postUpdateCart(req, res, next) {
     );
 
     if (result.affectedRows === 0) {
-      req.session.flash = { type: 'error', text: 'Item was not in your cart.' };
+      req.session.flash = { type: 'error', text: 'The item was not in your cart.' };
       return res.redirect('/cart');
     }
 
     req.session.flash = {
       type: 'ok',
-      text: `Updated quantity for ${product.name} to ${quantity}.`,
+      text: `The quantity was updated.`,
     };
     res.redirect('/cart');
   } catch (error) {
@@ -460,11 +460,141 @@ export async function postRemoveFromCart(req, res, next) {
     );
 
     req.session.flash = result.affectedRows > 0
-      ? { type: 'ok', text: 'Removed item from your cart.' }
-      : { type: 'error', text: 'Item was not in your cart.' };
+      ? { type: 'ok', text: 'The item was removed from your cart.' }
+      : { type: 'error', text: 'The item was not in your cart.' };
 
     res.redirect('/cart');
   } catch (error) {
     next(error);
+  }
+}
+
+export async function postCheckout(req, res, next) {
+  let conn;
+  try {
+    if (!req.session?.user) {
+      return res.redirect('/login');
+    }
+
+    const customerId = req.session.user.customer_id ?? req.session.user.id;
+    if (!customerId) {
+      req.session.flash = { type: 'error', text: 'Customer account not found in session.' };
+      return res.redirect('/cart');
+    }
+
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+
+    // Lock the customer's cart rows joined with Product
+    const [cartRows] = await conn.execute(
+      `SELECT c.product_id,
+              c.quantity AS cart_qty,
+              p.name,
+              p.price,
+              p.stock,
+              p.is_active
+       FROM InShoppingCartOf c
+       JOIN Product p ON c.product_id = p.product_id
+       WHERE c.customer_id = ?
+       FOR UPDATE`,
+      [customerId]
+    );
+
+    if (cartRows.length === 0) {
+      await conn.rollback();
+      req.session.flash = { type: 'error', text: 'Your cart is empty.' };
+      return res.redirect('/cart');
+    }
+
+    // 1. Verify availability and stock for every cart item before modifying anything
+    for (const row of cartRows) {
+      const qty = Number(row.cart_qty);
+      const stock = Number(row.stock);
+      const isActive = row.is_active === 1 || row.is_active === true;
+
+      if (!isActive) {
+        await conn.rollback();
+        req.session.flash = {
+          type: 'error',
+          text: `${row.name} is discontinued and unavailable. Please remove it from your cart before checking out.`,
+        };
+        return res.redirect('/cart');
+      }
+
+      if (qty > stock) {
+        await conn.rollback();
+        req.session.flash = {
+          type: 'error',
+          text: `Not enough stock for ${row.name}: only ${stock} left. Please update or remove this item. Nothing was charged and no order was created.`,
+        };
+        return res.redirect('/cart');
+      }
+    }
+
+    const orderTotal = cartRows.reduce(
+      (sum, row) => sum + Number(row.price) * Number(row.cart_qty),
+      0
+    );
+
+    // 2. Create the order record (adjust column names like status/total to match your Orders table)
+    const [orderResult] = await conn.execute(
+      `INSERT INTO Orders (customer_id, order_date, status, total)
+       VALUES (?, NOW(), 'processing', ?)`,
+      [customerId, orderTotal]
+    );
+    const orderId = orderResult.insertId;
+
+    // 3. Insert order items, deduct stock, and record stock history per item
+    for (const row of cartRows) {
+      const qty = Number(row.cart_qty);
+      const unitPrice = Number(row.price);
+      const oldStock = Number(row.stock);
+      const newStock = oldStock - qty;
+
+      await conn.execute(
+        `INSERT INTO OrderItem (order_id, product_id, quantity, unit_price)
+         VALUES (?, ?, ?, ?)`,
+        [orderId, row.product_id, qty, unitPrice]
+      );
+
+      await conn.execute(
+        `UPDATE Product SET stock = ? WHERE product_id = ?`,
+        [newStock, row.product_id]
+      );
+
+      // Adjust table/column names to match your product history table
+      await conn.execute(
+        `INSERT INTO ProductHistory (product_id, changed_at, action, old_stock, new_stock, delta, actor_type, actor_id, order_id)
+         VALUES (?, NOW(), 'UPDATE', ?, ?, ?, 'customer', ?, ?)`,
+        [row.product_id, oldStock, newStock, -qty, customerId, orderId]
+      );
+    }
+
+    // 4. Clear the customer's shopping cart
+    await conn.execute(
+      'DELETE FROM InShoppingCartOf WHERE customer_id = ?',
+      [customerId]
+    );
+
+    await conn.commit();
+
+    req.session.flash = {
+      type: 'ok',
+      text: `Thank you! Your order number is ${orderId}.`,
+    };
+    res.redirect('/orders');
+  } catch (error) {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch (_) {
+        // ignore rollback error if already aborted
+      }
+    }
+    next(error);
+  } finally {
+    if (conn) {
+      conn.release();
+    }
   }
 }

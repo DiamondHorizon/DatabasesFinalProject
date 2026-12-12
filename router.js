@@ -9,6 +9,8 @@ router.get('/products', controller.getProductsByCategory);
 
 // Items in cart
 router.get('/cart', controller.getCart);
+
+// Cart modifications
 router.post('/cart/update', controller.postUpdateCart);
 router.post('/cart/remove', controller.postRemoveFromCart);
 
@@ -18,6 +20,14 @@ router.post('/cart/add', controller.postAddToCart);
 // Customer registration
 router.get('/register', controller.getRegister);
 router.post('/register', controller.postRegister);
+// Checkout
+router.post('/checkout', controller.postCheckout);
+
+// Get orders
+router.get('/orders', controller.getOrders);
+
+// database connection example
+router.get('/dbtest', controller.getDatabaseTest);
 
 // Customer login & logout
 router.get('/login', controller.getLogin);
