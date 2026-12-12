@@ -20,8 +20,10 @@ router.post('/cart/add', controller.postAddToCart);
 // Customer registration
 router.get('/register', controller.getRegister);
 router.post('/register', controller.postRegister);
+
 // Checkout
 router.post('/checkout', controller.postCheckout);
+router.get('/orders', controller.getOrders);
 
 // Get orders
 router.get('/orders', controller.getOrders);

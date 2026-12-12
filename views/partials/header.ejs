@@ -8,15 +8,15 @@
     <h1 class="brand">Husky Store</h1>
     <nav>
       <% if (user) { %>
-          <a href="cust_main.ejs">Shop</a>
+          <a href="/">Shop</a>
           <a href="/cart">Cart (<%= cartCount %>)</a>
-          <a href="orders.ejs">My Orders</a>
+          <a href="/orders">My Orders</a>
           <a href="change_password.ejs">Change Password</a>
           <a href="login.ejs">Logout</a>
       <% } else { %>
-          <a href="cust_main.ejs">Shop</a>
-          <a href="login.ejs">Logout</a>
-          <a href="register.ejs">Register</a>
+          <a href="/">Shop</a>
+          <a href="/login">Login</a>
+          <a href="/register">Register</a>
       <% } %>
     </nav>
   </header>

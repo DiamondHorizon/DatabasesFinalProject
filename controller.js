@@ -18,9 +18,6 @@ export async function getDatabaseTest(req, res, next) {
 	}
 }
 
-// ==========================================
-// CUSTOMER REGISTRATION
-// ==========================================
 export function getRegister(req, res) {
 	if (req.session.user) {
 		return res.redirect('/');
@@ -109,9 +106,6 @@ export async function postRegister(req, res, next) {
 	}
 }
 
-// ==========================================
-// CUSTOMER LOGIN & LOGOUT
-// ==========================================
 export function getLogin(req, res) {
 	if (req.session.user) {
 		return res.redirect('/');
@@ -193,9 +187,6 @@ export function getParameter(req, res) {
 	res.json({ message: 'Hello there!', parameter });
 }
 
-// ==========================================
-// PARTNER'S WORK (UNTOUCHED)
-// ==========================================
 export async function getCategories(req, res, next) {
   try {
     const [categories] = await db.execute(
@@ -336,6 +327,7 @@ export async function getCart(req, res, next) {
       `SELECT p.product_id,
               p.name,
               p.price,
+              p.stock,
               c.quantity
        FROM InShoppingCartOf c
        JOIN Product p ON c.product_id = p.product_id
@@ -345,23 +337,27 @@ export async function getCart(req, res, next) {
     );
 
     const items = rows.map((row) => {
-    const price = Number(row.price);
-    const quantity = Number(row.quantity);
-    return {
-      ...row,
-      price,
-      quantity,
-      subtotal: price * quantity,
-    };
-  });
+      const price = Number(row.price);
+      const quantity = Number(row.quantity);
+      return {
+        ...row,
+        price,
+        quantity,
+        stock: Number(row.stock),
+        subtotal: price * quantity,
+      };
+    });
 
-  const total = items.reduce((sum, item) => sum + item.subtotal, 0);
+    const total = items.reduce((sum, item) => sum + item.subtotal, 0);
+    const cartWarning = req.session.cartWarning || null;
+    delete req.session.cartWarning;
 
-  res.render('cart', {
-    title: 'Your Shopping Cart',
-    items,
-    total,
-  });
+    res.render('cart', {
+      title: 'Your Shopping Cart',
+      items,
+      total,
+      cartWarning,
+    });
   } catch (error) {
     next(error);
   }
@@ -482,101 +478,66 @@ export async function postCheckout(req, res, next) {
       return res.redirect('/cart');
     }
 
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
+    conn = await db.getConnection();
 
-    // Lock the customer's cart rows joined with Product
+    // Ensure cart is not empty before calling checkout
     const [cartRows] = await conn.execute(
-      `SELECT c.product_id,
-              c.quantity AS cart_qty,
-              p.name,
-              p.price,
-              p.stock,
-              p.is_active
-       FROM InShoppingCartOf c
-       JOIN Product p ON c.product_id = p.product_id
-       WHERE c.customer_id = ?
-       FOR UPDATE`,
+      'SELECT product_id FROM InShoppingCartOf WHERE customer_id = ? LIMIT 1',
       [customerId]
     );
 
     if (cartRows.length === 0) {
-      await conn.rollback();
       req.session.flash = { type: 'error', text: 'Your cart is empty.' };
       return res.redirect('/cart');
     }
 
-    // 1. Verify availability and stock for every cart item before modifying anything
-    for (const row of cartRows) {
-      const qty = Number(row.cart_qty);
-      const stock = Number(row.stock);
-      const isActive = row.is_active === 1 || row.is_active === true;
+    await conn.execute('CALL checkout(?, @p_order_id, @p_out_of_stock_product)', [customerId]);
+    const [[outVars]] = await conn.execute(
+      'SELECT @p_order_id AS orderId, @p_out_of_stock_product AS badProductId'
+    );
 
-      if (!isActive) {
-        await conn.rollback();
-        req.session.flash = {
-          type: 'error',
-          text: `${row.name} is discontinued and unavailable. Please remove it from your cart before checking out.`,
-        };
-        return res.redirect('/cart');
-      }
+    const orderId = outVars?.orderId;
+    const badProductId = outVars?.badProductId;
 
-      if (qty > stock) {
-        await conn.rollback();
-        req.session.flash = {
-          type: 'error',
-          text: `Not enough stock for ${row.name}: only ${stock} left. Please update or remove this item. Nothing was charged and no order was created.`,
-        };
-        return res.redirect('/cart');
-      }
+    if (badProductId != null) {
+    const [prodRows] = await conn.execute(
+      'SELECT name, stock, discontinued FROM Product WHERE product_id = ?',
+      [badProductId]
+    );
+    const prod = prodRows[0];
+    const stock = Number(prod?.stock ?? 0);
+    const isDiscontinued = prod?.discontinued === true;
+
+    if (isDiscontinued) {
+      req.session.cartWarning = {
+        productId: Number(badProductId),
+        text: 'discontinued',
+      };
+      req.session.flash = {
+        type: 'error',
+        text: `${prod?.name || 'An item'} is discontinued and unavailable. Please remove it from your cart before checking out.`,
+      };
+    } else {
+      req.session.cartWarning = {
+        productId: Number(badProductId),
+        text: `only ${stock} left in stock`,
+      };
+      req.session.flash = {
+        type: 'error',
+        text: `Not enough stock for ${prod?.name || 'an item'}: only ${stock} left. Please update or remove this item. Nothing was charged and no order was created.`,
+      };
     }
 
-    const orderTotal = cartRows.reduce(
-      (sum, row) => sum + Number(row.price) * Number(row.cart_qty),
-      0
-    );
+    return res.redirect('/cart');
+  }
 
-    // 2. Create the order record (adjust column names like status/total to match your Orders table)
-    const [orderResult] = await conn.execute(
-      `INSERT INTO Orders (customer_id, order_date, status, total)
-       VALUES (?, NOW(), 'processing', ?)`,
-      [customerId, orderTotal]
-    );
-    const orderId = orderResult.insertId;
-
-    // 3. Insert order items, deduct stock, and record stock history per item
-    for (const row of cartRows) {
-      const qty = Number(row.cart_qty);
-      const unitPrice = Number(row.price);
-      const oldStock = Number(row.stock);
-      const newStock = oldStock - qty;
-
-      await conn.execute(
-        `INSERT INTO OrderItem (order_id, product_id, quantity, unit_price)
-         VALUES (?, ?, ?, ?)`,
-        [orderId, row.product_id, qty, unitPrice]
-      );
-
-      await conn.execute(
-        `UPDATE Product SET stock = ? WHERE product_id = ?`,
-        [newStock, row.product_id]
-      );
-
-      // Adjust table/column names to match your product history table
-      await conn.execute(
-        `INSERT INTO ProductHistory (product_id, changed_at, action, old_stock, new_stock, delta, actor_type, actor_id, order_id)
-         VALUES (?, NOW(), 'UPDATE', ?, ?, ?, 'customer', ?, ?)`,
-        [row.product_id, oldStock, newStock, -qty, customerId, orderId]
-      );
+    if (!orderId) {
+      req.session.flash = {
+        type: 'error',
+        text: 'Checkout could not be completed. Nothing was charged and no order was created.',
+      };
+      return res.redirect('/cart');
     }
-
-    // 4. Clear the customer's shopping cart
-    await conn.execute(
-      'DELETE FROM InShoppingCartOf WHERE customer_id = ?',
-      [customerId]
-    );
-
-    await conn.commit();
 
     req.session.flash = {
       type: 'ok',
@@ -584,17 +545,89 @@ export async function postCheckout(req, res, next) {
     };
     res.redirect('/orders');
   } catch (error) {
-    if (conn) {
-      try {
-        await conn.rollback();
-      } catch (_) {
-        // ignore rollback error if already aborted
-      }
-    }
     next(error);
   } finally {
     if (conn) {
       conn.release();
     }
+  }
+}
+
+export async function getOrders(req, res, next) {
+  try {
+    if (!req.session?.user) {
+      return res.redirect('/login');
+    }
+
+    const customerId = req.session.user.customer_id ?? req.session.user.id;
+
+    // Fetch all orders for this customer (including cancelled), newest first
+    const [orderRows] = await db.execute(
+      `SELECT order_id, datetime, status, total
+       FROM Orders
+       WHERE customer_id = ?
+       ORDER BY datetime DESC, order_id DESC`,
+      [customerId]
+    );
+
+    if (orderRows.length === 0) {
+      return res.render('orders', {
+        title: 'My Orders',
+        orders: [],
+      });
+    }
+
+    // Fetch all line items for those orders in one query
+    const orderIds = orderRows.map((o) => o.order_id);
+    const placeholders = orderIds.map(() => '?').join(', ');
+
+    const [itemRows] = await db.execute(
+      `SELECT io.order_id,
+              io.product_id,
+              p.name AS product_name,
+              io.price,
+              io.quantity
+       FROM InOrder io
+       JOIN Product p ON io.product_id = p.product_id
+       WHERE io.order_id IN (${placeholders})
+       ORDER BY io.product_id`,
+      orderIds
+    );
+
+    const itemsByOrder = new Map();
+    for (const item of itemRows) {
+      const price = Number(item.price);
+      const quantity = Number(item.quantity);
+      const enriched = {
+        product_id: item.product_id,
+        product_name: item.product_name,
+        price: price,
+        quantity,
+        subtotal: price * quantity,
+      };
+      if (!itemsByOrder.has(item.order_id)) {
+        itemsByOrder.set(item.order_id, []);
+      }
+      itemsByOrder.get(item.order_id).push(enriched);
+    }
+
+    const orders = orderRows.map((ord) => {
+      const orderItems = itemsByOrder.get(ord.order_id) || [];
+      const computedTotal = orderItems.reduce((sum, it) => sum + it.subtotal, 0);
+      return {
+        order_id: ord.order_id,
+        datetime: ord.datetime,
+        status: ord.status,
+        total: ord.total != null ? Number(ord.total) : computedTotal,
+        items: orderItems,
+      };
+    });
+
+    res.render('orders', {
+      title: 'My Orders',
+      orders,
+    });
+  } catch (error) {
+    next(error);
   }
 }

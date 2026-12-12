@@ -1,0 +1,59 @@
+<%- include('partials/header', { title: title }); -%>
+
+<% if (user) { %>
+  <p class="welcome">Welcome <%= user.username %>!</p>
+<% } %>
+
+<% if (flash) { %>
+  <div class="msg <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<h1>My orders</h1>
+
+<% if (!orders || orders.length === 0) { %>
+  <p>You have no orders yet.</p>
+  <p><a href="/products">Start shopping</a></p>
+<% } else { %>
+  <% orders.forEach((order) => { %>
+    <details class="order" open>
+      <summary>
+        Order #<%= order.order_id %>
+        <%
+            const dt = order.datetime ? new Date(order.datetime) : null;
+            const pad = (n) => String(n).padStart(2, '0');
+            const formattedDate = dt && !Number.isNaN(dt.getTime())
+                ? `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
+                : order.datetime;
+        %>
+        &middot; <%= formattedDate %>
+        &middot; <%= order.status %>
+        &middot; total $<%= Number(order.total).toFixed(2) %>
+      </summary>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Product ID</th>
+            <th>Product</th>
+            <th class="num">Price at order</th>
+            <th class="num">Quantity</th>
+            <th class="num">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% order.items.forEach((item) => { %>
+            <tr>
+              <td><%= item.product_id %></td>
+              <td><%= item.product_name %></td>
+              <td class="num">$<%= item.price.toFixed(2) %></td>
+              <td class="num"><%= item.quantity %></td>
+              <td class="num">$<%= item.subtotal.toFixed(2) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </details>
+  <% }); %>
+<% } %>
+
+<%- include('partials/footer'); -%>
