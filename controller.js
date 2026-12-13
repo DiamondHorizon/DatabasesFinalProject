@@ -3,6 +3,14 @@ import bcrypt from 'bcrypt';
 
 const SALT_ROUNDS = 10;
 
+function parseDbBool(val) {
+  return (
+    val === true ||
+    val === 1 ||
+    (Buffer.isBuffer(val) && val[0] === 1)
+  );
+}
+
 // database connection example
 export async function getDatabaseTest(req, res, next) {
 	try {
@@ -246,56 +254,39 @@ export async function postAddToCart(req, res, next) {
       return res.redirect('/login');
     }
 
-	const customerId = req.session.user.customer_id ?? req.session.user.id;
+    const customerId = req.session.user.customer_id ?? req.session.user.id;
     const productId = Number.parseInt(req.body.productId, 10);
     const quantity = Number.parseInt(req.body.quantity, 10);
     const category = (req.body.category || '').trim();
     const redirectUrl = category
-      ? `/products?category=${encodeURIComponent(category)}`
+      ? `/shop?category=${encodeURIComponent(category)}`
       : '/';
 
-	if (!customerId) {
+    if (!customerId) {
       req.session.flash = { type: 'error', text: 'Customer account not found in session.' };
       return res.redirect(redirectUrl);
     }
 
     if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 1) {
-      req.session.flash = { type: 'err', text: 'Please enter a valid quantity.' };
+      req.session.flash = { type: 'error', text: 'Please enter a valid quantity.' };
       return res.redirect(redirectUrl);
     }
 
-    // Verify the product exists, is not discontinued, and there is enough stock
+    // Verify the product exists and is not discontinued
     const [rows] = await db.execute(
-      'SELECT product_id, name, price, stock FROM Product WHERE product_id = ? AND discontinued = false',
+      'SELECT product_id, name FROM Product WHERE product_id = ? AND discontinued = false',
       [productId]
     );
 
     if (rows.length === 0) {
       req.session.flash = {
-		type: 'error',
-		text: 'That product is no longer available.'
-	  };
+        type: 'error',
+        text: 'That product is no longer available.',
+      };
       return res.redirect(redirectUrl);
     }
 
     const product = rows[0];
-
-	// Check if the customer already has this product in their shopping cart
-	const [cartRows] = await db.execute(
-      'SELECT quantity FROM InShoppingCartOf WHERE customer_id = ? AND product_id = ?',
-      [customerId, productId]
-    );
-
-    const existingQty = cartRows.length > 0 ? Number(cartRows[0].quantity) : 0;
-    const newQty = existingQty + quantity;
-
-    if (newQty > product.stock) {
-      req.session.flash = {
-        type: 'error',
-        text: `Only ${product.stock} of "${product.name}" available in stock.`,
-      };
-      return res.redirect(redirectUrl);
-    }
 
     // Insert a new cart row or add to the existing quantity
     await db.execute(
@@ -506,7 +497,7 @@ export async function postCheckout(req, res, next) {
     );
     const prod = prodRows[0];
     const stock = Number(prod?.stock ?? 0);
-    const isDiscontinued = prod?.discontinued === true;
+    const isDiscontinued = parseDbBool(prod?.discontinued);
 
     if (isDiscontinued) {
       req.session.cartWarning = {
@@ -629,5 +620,393 @@ export async function getOrders(req, res, next) {
     });
   } catch (error) {
     next(error);
+  }
+}
+
+export function getEmployeeLogin(req, res) {
+  if (req.session.user?.role === 'employee') {
+    return res.redirect(
+      req.session.user.mustResetPassword ? '/emp_reset_password' : '/emp_main'
+    );
+  }
+
+  const msg = req.session.flash || null;
+  delete req.session.flash;
+
+  res.render('emp_login', {
+    title: 'Employee login',
+    msg,
+  });
+}
+
+export async function postEmployeeLogin(req, res, next) {
+  try {
+    const username = (req.body.username || '').trim();
+    const password = req.body.password || '';
+
+    if (!username || !password) {
+      return res.render('emp_login', {
+        title: 'Employee login',
+        msg: { type: 'error', text: 'Username and password are required.' },
+      });
+    }
+
+    const [rows] = await db.execute(
+      'SELECT employee_id, username, password, must_reset_password FROM Employee WHERE username = ?',
+      [username]
+    );
+
+    if (rows.length === 0) {
+      return res.render('emp_login', {
+        title: 'Employee login',
+        msg: { type: 'error', text: 'Invalid username.' },
+      });
+    }
+
+    const employee = rows[0];
+    const isMatch = await bcrypt.compare(password, employee.password.trim());
+
+    if (!isMatch) {
+      return res.render('emp_login', {
+        title: 'Employee login',
+        msg: { type: 'error', text: 'Invalid password.' },
+      });
+    }
+
+    const mustResetPassword = parseDbBool(employee.must_reset_password);
+
+    req.session.user = {
+      employee_id: employee.employee_id,
+      username: employee.username,
+      role: 'employee',
+      mustResetPassword,
+    };
+
+    if (mustResetPassword) {
+      return res.redirect('/emp_reset_password');
+    }
+
+    res.redirect('/emp_main');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function getEmployeeResetPassword(req, res) {
+  if (!req.session?.user || req.session.user.role !== 'employee') {
+    return res.redirect('/emp_login');
+  }
+
+  const msg = req.session.flash || null;
+  delete req.session.flash;
+
+  res.render('emp_reset_password', {
+    title: 'Set your new password',
+    msg,
+  });
+}
+
+export async function postEmployeeResetPassword(req, res, next) {
+  try {
+    if (!req.session?.user || req.session.user.role !== 'employee') {
+      return res.redirect('/emp_login');
+    }
+
+    const newPassword = req.body.new_password || '';
+    const confirmPassword = req.body.confirm_password || '';
+
+    if (newPassword.length < 8) {
+      return res.render('emp_reset_password', {
+        title: 'Set your new password',
+        msg: { type: 'error', text: 'Password must be at least 8 characters.' },
+      });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.render('emp_reset_password', {
+        title: 'Set your new password',
+        msg: { type: 'error', text: 'The two passwords do not match.' },
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, SALT_ROUNDS);
+
+    await db.execute(
+      'UPDATE Employee SET password = ?, must_reset_password = FALSE WHERE employee_id = ?',
+      [hashedPassword, req.session.user.employee_id]
+    );
+
+    req.session.user.mustResetPassword = false;
+    req.session.flash = {
+      type: 'ok',
+      text: 'Your password has been updated.',
+    };
+    res.redirect('/emp_main');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getEmployeeMain(req, res, next) {
+  try {
+    if (!req.session?.user || req.session.user.role !== 'employee') {
+      return res.redirect('/emp_login');
+    }
+    if (req.session.user.mustResetPassword) {
+      return res.redirect('/emp_reset_password');
+    }
+
+    const selectedProductId = Number.parseInt(req.query.productId, 10);
+
+    // Adjust column names if your Product table uses different names (e.g., category vs category_name)
+    const [products] = await db.execute(
+      `SELECT product_id,
+              name,
+              description,
+              category,
+              price,
+              restock_threshold,
+              stock,
+              discontinued
+       FROM Product
+       ORDER BY product_id`
+    );
+
+    const formattedProducts = products.map((p) => {
+      const isDiscontinued = parseDbBool(p.discontinued);
+      const stock = Number(p.stock);
+      const threshold = Number(p.restock_threshold ?? 0);
+      return {
+        ...p,
+        price: Number(p.price),
+        stock,
+        restock_threshold: threshold,
+        isDiscontinued,
+        isLowStock: !isDiscontinued && stock <= threshold,
+      };
+    });
+
+    const selectedProduct = Number.isInteger(selectedProductId)
+      ? formattedProducts.find((p) => Number(p.product_id) === selectedProductId) || null
+      : null;
+
+    let stockHistory = [];
+    let priceHistory = [];
+
+    if (selectedProduct) {
+      const [historyRows] = await db.execute(
+        `SELECT ph.changed_at,
+                ph.action,
+                ph.old_price,
+                ph.new_price,
+                ph.old_stock,
+                ph.new_stock,
+                ph.order_id,
+                ph.employee_id,
+                e.username AS employee_username,
+                o.customer_id,
+                c.username AS customer_username
+         FROM ProductHistory ph
+         LEFT JOIN Employee e ON ph.employee_id = e.employee_id
+         LEFT JOIN Orders o ON ph.order_id = o.order_id
+         LEFT JOIN Customer c ON o.customer_id = c.customer_id
+         WHERE ph.product_id = ?
+         ORDER BY ph.changed_at ASC`,
+        [selectedProduct.product_id]
+      );
+
+      stockHistory = historyRows
+        .filter((h) => {
+          const hasActor = Boolean(h.order_id || h.employee_id || h.employee_username);
+          if (!hasActor) return false;
+
+          if (h.action === 'INSERT') {
+            return h.new_stock !== null && h.new_stock !== undefined;
+          }
+
+          const oldStock = h.old_stock !== null && h.old_stock !== undefined ? Number(h.old_stock) : null;
+          const newStock = h.new_stock !== null && h.new_stock !== undefined ? Number(h.new_stock) : null;
+          return oldStock !== null && newStock !== null && oldStock !== newStock;
+        })
+        .map((h) => {
+          const oldStock = h.old_stock !== null && h.old_stock !== undefined ? Number(h.old_stock) : null;
+          const newStock = h.new_stock !== null && h.new_stock !== undefined ? Number(h.new_stock) : null;
+          const delta =
+            oldStock !== null && newStock !== null
+              ? newStock - oldStock
+              : newStock !== null
+                ? newStock
+                : null;
+
+          const byLabel = h.order_id
+            ? `${h.customer_username || `customer #${h.customer_id ?? ''}`} (customer)`
+            : `${h.employee_username || `employee #${h.employee_id}`} (employee)`;
+
+          return {
+            when: h.changed_at,
+            action: h.action,
+            oldStock,
+            newStock,
+            delta,
+            by: byLabel,
+            orderId: h.order_id,
+          };
+        });
+
+      priceHistory = historyRows
+        .filter((h) => {
+          const hasActor = Boolean(h.employee_id || h.employee_username);
+          if (!hasActor) return false;
+
+          if (h.action === 'INSERT') {
+            return h.new_price !== null && h.new_price !== undefined;
+          }
+
+          const oldPrice = h.old_price !== null && h.old_price !== undefined ? Number(h.old_price) : null;
+          const newPrice = h.new_price !== null && h.new_price !== undefined ? Number(h.new_price) : null;
+          return oldPrice !== null && newPrice !== null && oldPrice !== newPrice;
+        })
+        .map((h) => {
+          const oldPrice = h.old_price !== null && h.old_price !== undefined ? Number(h.old_price) : null;
+          const newPrice = Number(h.new_price);
+          let pctChange = null;
+          if (oldPrice !== null && oldPrice > 0) {
+            pctChange = ((newPrice - oldPrice) / oldPrice) * 100;
+          }
+
+          return {
+            when: h.changed_at,
+            action: h.action,
+            oldPrice,
+            newPrice,
+            pctChange,
+            by: h.employee_username || `employee #${h.employee_id}`,
+          };
+        });
+    }
+
+    const msg = req.session.flash || null;
+    delete req.session.flash;
+
+    res.render('emp_main', {
+      title: 'Employee Main Page',
+      products: formattedProducts,
+      selectedProduct,
+      stockHistory,
+      priceHistory,
+      msg,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postEmployeePrice(req, res, next) {
+  let conn;
+  try {
+    if (!req.session?.user || req.session.user.role !== 'employee') {
+      return res.redirect('/emp_login');
+    }
+    if (req.session.user.mustResetPassword) {
+      return res.redirect('/emp_reset_password');
+    }
+
+    const productId = Number.parseInt(req.body.productId, 10);
+    const newPrice = Number.parseFloat(req.body.new_price);
+    const redirectBack = Number.isInteger(productId)
+      ? `/emp_main?productId=${productId}`
+      : '/emp_main';
+
+    if (!Number.isInteger(productId) || Number.isNaN(newPrice) || newPrice <= 0) {
+      req.session.flash = { type: 'error', text: 'Please enter a valid positive price.' };
+      return res.redirect(redirectBack);
+    }
+
+    conn = await db.getConnection();
+    await conn.beginTransaction();
+
+    await conn.execute('SET @employee_id = ?', [req.session.user.employee_id]);
+    await conn.execute('SET @order_id = NULL');
+
+    const [result] = await conn.execute(
+      'UPDATE Product SET price = ? WHERE product_id = ?',
+      [newPrice.toFixed(2), productId]
+    );
+
+    if (result.affectedRows === 0) {
+      await conn.rollback();
+      req.session.flash = { type: 'error', text: 'Product not found.' };
+      return res.redirect('/emp_main');
+    }
+
+    await conn.commit();
+    req.session.flash = { type: 'ok', text: 'Product price updated.' };
+    res.redirect(`/emp_main?productId=${productId}`);
+  } catch (error) {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch (_) {}
+    }
+    next(error);
+  } finally {
+    if (conn) {
+      conn.release();
+    }
+  }
+}
+
+export async function postEmployeeStock(req, res, next) {
+  let conn;
+  try {
+    if (!req.session?.user || req.session.user.role !== 'employee') {
+      return res.redirect('/emp_login');
+    }
+    if (req.session.user.mustResetPassword) {
+      return res.redirect('/emp_reset_password');
+    }
+
+    const productId = Number.parseInt(req.body.productId, 10);
+    const newStock = Number.parseInt(req.body.new_stock, 10);
+    const redirectBack = Number.isInteger(productId)
+      ? `/emp_main?productId=${productId}`
+      : '/emp_main';
+
+    if (!Number.isInteger(productId) || !Number.isInteger(newStock) || newStock < 0) {
+      req.session.flash = { type: 'error', text: 'Please enter a valid non-negative stock quantity.' };
+      return res.redirect(redirectBack);
+    }
+
+    conn = await db.getConnection();
+    await conn.beginTransaction();
+
+    await conn.execute('SET @employee_id = ?', [req.session.user.employee_id]);
+    await conn.execute('SET @order_id = NULL');
+
+    const [result] = await conn.execute(
+      'UPDATE Product SET stock = ? WHERE product_id = ?',
+      [newStock, productId]
+    );
+
+    if (result.affectedRows === 0) {
+      await conn.rollback();
+      req.session.flash = { type: 'error', text: 'Product not found.' };
+      return res.redirect('/emp_main');
+    }
+
+    await conn.commit();
+    req.session.flash = { type: 'ok', text: 'Product stock updated.' };
+    res.redirect(`/emp_main?productId=${productId}`);
+  } catch (error) {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch (_) {}
+    }
+    next(error);
+  } finally {
+    if (conn) {
+      conn.release();
+    }
   }
 }

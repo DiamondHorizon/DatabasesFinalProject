@@ -7,12 +7,15 @@
   <header>
     <h1 class="brand">Husky Store</h1>
     <nav>
-      <% if (user) { %>
+      <% if (user && user.role === 'employee') { %>
+        <a href="/emp_main">Products</a>
+        <a href="/logout">Logout</a>
+      <% } else if (user) { %>
           <a href="/">Shop</a>
           <a href="/cart">Cart (<%= cartCount %>)</a>
           <a href="/orders">My Orders</a>
           <a href="change_password.ejs">Change Password</a>
-          <a href="login.ejs">Logout</a>
+          <a href="/logout">Logout</a>
       <% } else { %>
           <a href="/">Shop</a>
           <a href="/login">Login</a>

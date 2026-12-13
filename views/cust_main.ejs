@@ -8,7 +8,7 @@
 <% } %>
 
 <h1>Shop by Category</h1>
-<form action="/products" method="GET">
+<form action="/shop" method="GET">
   <label for="category">Category</label>
   <select id="category" name="category" required>
     <option value="" disabled <%= !selectedCategory ? 'selected' : '' %>>-- choose a category --</option>
@@ -52,7 +52,7 @@
                   <input type="hidden" name="productId" value="<%= product.product_id %>">
                   <input type="hidden" name="category" value="<%= selectedCategory %>">
                   <input type="number" name="quantity" min="1" value="1" required>
-                  <button type="submit" type="small">Add to cart</button>
+                  <button type="submit" class="small">Add to cart</button>
                 </form>
               </td>
             <% } %>

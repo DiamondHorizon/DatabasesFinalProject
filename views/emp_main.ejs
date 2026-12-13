@@ -1,0 +1,158 @@
+<%- include('partials/header', { title }) %>
+
+<% if (user) { %>
+  <p class="welcome">Welcome, <%= user.username %>!</p>
+<% } %>
+
+<% if (typeof msg !== 'undefined' && msg) { %>
+  <p class="msg <%= msg.type %>"><%= msg.text %></p>
+<% } %>
+
+<h1>Employee main page</h1>
+
+<h2>Products</h2>
+<p class="hint">Select a product to change its price, restock it, or view its history.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Product</th>
+      <th>Category</th>
+      <th class="num">Price</th>
+      <th class="num">Stock</th>
+      <th class="num">Threshold</th>
+      <th>Status</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <% products.forEach((p) => { %>
+      <tr class="<%= selectedProduct && Number(selectedProduct.product_id) === Number(p.product_id) ? 'selected' : '' %>">
+        <td><%= p.product_id %></td>
+        <td><%= p.name %></td>
+        <td><%= p.category %></td>
+        <td class="num">$<%= p.price.toFixed(2) %></td>
+        <td class="num">
+          <%= p.stock %>
+          <% if (p.isLowStock) { %>
+            <span class="warn">low</span>
+          <% } %>
+        </td>
+        <td class="num"><%= p.restock_threshold %></td>
+        <td><%= p.isDiscontinued ? 'discontinued' : 'active' %></td>
+        <td>
+          <a href="/emp_main?productId=<%= p.product_id %>" class="small">Select</a>
+        </td>
+      </tr>
+    <% }); %>
+  </tbody>
+</table>
+
+<% if (selectedProduct) { %>
+  <h2><%= selectedProduct.name %> (product <%= selectedProduct.product_id %>)</h2>
+
+  <div class="cols">
+    <form class="box" action="/emp_main/price" method="POST">
+      <h3>Change price</h3>
+      <input type="hidden" name="productId" value="<%= selectedProduct.product_id %>">
+      <label>New price ($)
+        <input type="number" name="new_price" step="0.01" min="0.01" value="<%= selectedProduct.price.toFixed(2) %>" required>
+      </label>
+      <button type="submit">Save price</button>
+    </form>
+
+    <form class="box" action="/emp_main/stock" method="POST">
+      <h3>Restock</h3>
+      <input type="hidden" name="productId" value="<%= selectedProduct.product_id %>">
+      <label>New stock quantity (now <%= selectedProduct.stock %>)
+        <input type="number" name="new_stock" min="0" value="<%= selectedProduct.stock %>" required>
+      </label>
+      <button type="submit">Save stock</button>
+    </form>
+  </div>
+
+  <h3>Stock history</h3>
+  <% if (!stockHistory || stockHistory.length === 0) { %>
+    <p class="hint">No stock history recorded for this product.</p>
+  <% } else { %>
+    <table>
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Action</th>
+          <th class="num">Old stock</th>
+          <th class="num">New stock</th>
+          <th class="num">Change</th>
+          <th>By</th>
+          <th>Order</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% stockHistory.forEach((h) => { %>
+          <%
+            const dt = h.when ? new Date(h.when) : null;
+            const pad = (n) => String(n).padStart(2, '0');
+            const formattedWhen = dt && !Number.isNaN(dt.getTime())
+              ? `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
+              : (h.when || '');
+          %>
+          <tr>
+            <td><%= formattedWhen %></td>
+            <td><%= h.action %></td>
+            <td class="num"><%- h.oldStock !== null ? h.oldStock : '&mdash;' %></td>
+            <td class="num"><%- h.newStock !== null ? h.newStock : '&mdash;' %></td>
+            <td class="num"><%- h.delta !== null ? (h.delta > 0 ? `+${h.delta}` : h.delta) : '&mdash;' %></td>
+            <td><%= h.by %></td>
+            <td><%= h.orderId || '' %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  <% } %>
+
+  <h3>Price history</h3>
+  <% if (!priceHistory || priceHistory.length === 0) { %>
+    <p class="hint">No price history recorded for this product.</p>
+  <% } else { %>
+    <table>
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Action</th>
+          <th class="num">Old price</th>
+          <th class="num">New price</th>
+          <th class="num">Change</th>
+          <th>By</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% priceHistory.forEach((p) => { %>
+          <%
+            const dt = p.when ? new Date(p.when) : null;
+            const pad = (n) => String(n).padStart(2, '0');
+            const formattedWhen = dt && !Number.isNaN(dt.getTime())
+              ? `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
+              : (p.when || '');
+          %>
+          <tr>
+            <td><%= formattedWhen %></td>
+            <td><%= p.action %></td>
+            <td class="num"><%- p.oldPrice !== null ? `$${p.oldPrice.toFixed(2)}` : '&mdash;' %></td>
+            <td class="num">$<%- p.newPrice.toFixed(2) %></td>
+            <td class="num">
+              <% if (p.pctChange !== null) { %>
+                <%= p.pctChange > 0 ? `+${p.pctChange.toFixed(1)}%` : `${p.pctChange.toFixed(1)}%` %>
+              <% } else { %>
+                <%- '&mdash;' %>
+              <% } %>
+            </td>
+            <td><%= p.by %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  <% } %>
+<% } %>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,21 @@
+<%- include('partials/header', { title }) %>
+
+<h1>Employee login</h1>
+
+<% if (typeof msg !== 'undefined' && msg) { %>
+  <p class="msg <%= msg.type %>"><%= msg.text %></p>
+<% } %>
+
+<form class="box" action="/emp_login" method="POST">
+  <label>Username
+    <input type="text" name="username" required>
+  </label>
+  <label>Password
+    <input type="password" name="password" required>
+  </label>
+  <button type="submit">Log in</button>
+</form>
+
+<p>Customers use the <a href="/login">customer login</a>.</p>
+
+<%- include('partials/footer') %>
