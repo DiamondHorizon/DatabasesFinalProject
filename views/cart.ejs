@@ -35,7 +35,7 @@
           <td>
             <form class="inline" action="/cart/update" method="POST">
               <input type="hidden" name="productId" value="<%= item.product_id %>">
-              <input type="number" name="quantity" min="0" max="<%= item.stock %>" value="<%= item.quantity %>" required>
+              <input type="number" name="quantity" min="0" value="<%= item.quantity %>" required>
               <button type="submit" class="small">Update</button>
             </form>
           </td>

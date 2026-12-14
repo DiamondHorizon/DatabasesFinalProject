@@ -195,8 +195,35 @@ export function postLogout(req, res, next) {
     }
 
     res.clearCookie('connect.sid');
+    res.cookie(
+      'logout_flash',
+      JSON.stringify({ type: 'ok', text: 'You have been logged out.' }),
+      {
+        maxAge: 60 * 1000,
+        httpOnly: true,
+        sameSite: 'lax',
+      }
+    );
     res.redirect(wasEmployee ? '/emp_login' : '/');
   });
+}
+
+function consumeLogoutFlash(req, res) {
+  const rawCookie = req.headers?.cookie || '';
+  const match = rawCookie
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('logout_flash='));
+
+  if (!match) return null;
+
+  res.clearCookie('logout_flash', { httpOnly: true, sameSite: 'lax' });
+
+  try {
+    return JSON.parse(decodeURIComponent(match.slice('logout_flash='.length)));
+  } catch (_) {
+    return null;
+  }
 }
 
 export function getChangePassword(req, res) {
@@ -285,6 +312,8 @@ export async function getCategories(req, res, next) {
     const [categories] = await db.execute(
       'SELECT name, description FROM Category ORDER BY name'
     );
+
+    const flash = res.locals.flash || consumeLogoutFlash(req, res) || null;
 
     res.render('cust_main', {
       title: 'Shop by Category',
@@ -469,25 +498,6 @@ export async function postUpdateCart(req, res, next) {
         [customerId, productId]
       );
       req.session.flash = { type: 'ok', text: 'Removed item from your cart.' };
-      return res.redirect('/cart');
-    }
-
-    const [productRows] = await db.execute(
-      'SELECT name, stock FROM Product WHERE product_id = ?',
-      [productId]
-    );
-
-    if (productRows.length === 0) {
-      req.session.flash = { type: 'error', text: 'Product not found.' };
-      return res.redirect('/cart');
-    }
-
-    const product = productRows[0];
-    if (quantity > Number(product.stock)) {
-      req.session.flash = {
-        type: 'error',
-        text: `Only ${product.stock} of "${product.name}" available in stock.`,
-      };
       return res.redirect('/cart');
     }
 
@@ -722,7 +732,7 @@ export function getEmployeeLogin(req, res) {
     return res.redirect('/');
   }
 
-  const msg = res.locals.flash || null;
+  const msg = res.locals.flash || res.locals.flash || consumeLogoutFlash(req, res) || null;
 
   res.render('emp_login', {
     title: 'Employee login',
