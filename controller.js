@@ -13,156 +13,155 @@ function parseDbBool(val) {
 
 // database connection example
 export async function getDatabaseTest(req, res, next) {
-	try {
-		const [rows] = await db.execute(
-			'SELECT * FROM university.users WHERE id = ?',
-			[4]
-		);
+  try {
+    const [rows] = await db.execute(
+      'SELECT * FROM university.users WHERE id = ?',
+      [4]
+    );
 
-		console.log(rows);
-		res.send(`Username: ${rows[0].username}`);
-	} catch (error) {
-		next(error);
-	}
+    console.log(rows);
+    res.send(`Username: ${rows[0].username}`);
+  } catch (error) {
+    next(error);
+  }
 }
 
 export function getRegister(req, res) {
-	if (req.session.user) {
-		return res.redirect('/');
-	}
+  if (req.session.user) {
+    return res.redirect(req.session.user.role === 'employee' ? '/emp_main' : '/');
+  }
 
-	res.render('register', {
-		title: 'Create an account',
-		error: null,
-		form: {},
-	});
+  res.render('register', {
+    title: 'Create an account',
+    error: null,
+    form: {},
+  });
 }
 
 export async function postRegister(req, res, next) {
-	try {
-		const username = (req.body.username || '').trim();
-		const password = req.body.password || '';
-		const confirmPassword = req.body.confirm_password || '';
-		const firstName = (req.body.first_name || '').trim();
-		const lastName = (req.body.last_name || '').trim();
-		const email = (req.body.email || '').trim();
-		const shippingAddress = (req.body.shipping_address || '').trim();
+  try {
+    const username = (req.body.username || '').trim();
+    const password = req.body.password || '';
+    const confirmPassword = req.body.confirm_password || '';
+    const firstName = (req.body.first_name || '').trim();
+    const lastName = (req.body.last_name || '').trim();
+    const email = (req.body.email || '').trim();
+    const shippingAddress = (req.body.shipping_address || '').trim();
 
-		if (!username || !password || !email) {
-			return res.render('register', {
-				title: 'Create an account',
-				error: 'Username, email, and password are required.',
-				form: req.body,
-			});
-		}
+    if (!username || !password || !email) {
+      return res.render('register', {
+        title: 'Create an account',
+        error: 'Username, email, and password are required.',
+        form: req.body,
+      });
+    }
 
-		if (password.length < 8) {
-			return res.render('register', {
-				title: 'Create an account',
-				error: 'Password must be at least 8 characters.',
-				form: req.body,
-			});
-		}
+    if (password.length < 8) {
+      return res.render('register', {
+        title: 'Create an account',
+        error: 'Password must be at least 8 characters.',
+        form: req.body,
+      });
+    }
 
-		if (password !== confirmPassword) {
-			return res.render('register', {
-				title: 'Create an account',
-				error: 'The two passwords do not match.',
-				form: req.body,
-			});
-		}
+    if (password !== confirmPassword) {
+      return res.render('register', {
+        title: 'Create an account',
+        error: 'The two passwords do not match.',
+        form: req.body,
+      });
+    }
 
-		const [existingUser] = await db.execute(
-			'SELECT customer_id FROM Customer WHERE username = ?',
-			[username]
-		);
-		if (existingUser.length > 0) {
-			return res.render('register', {
-				title: 'Create an account',
-				error: 'That username is already taken.',
-				form: req.body,
-			});
-		}
+    const [existingUser] = await db.execute(
+      'SELECT customer_id FROM Customer WHERE username = ?',
+      [username]
+    );
+    if (existingUser.length > 0) {
+      return res.render('register', {
+        title: 'Create an account',
+        error: 'That username is already taken.',
+        form: req.body,
+      });
+    }
 
-		const [existingEmail] = await db.execute(
-			'SELECT customer_id FROM Customer WHERE email = ?',
-			[email]
-		);
-		if (existingEmail.length > 0) {
-			return res.render('register', {
-				title: 'Create an account',
-				error: 'That email address is already registered.',
-				form: req.body,
-			});
-		}
+    const [existingEmail] = await db.execute(
+      'SELECT customer_id FROM Customer WHERE email = ?',
+      [email]
+    );
+    if (existingEmail.length > 0) {
+      return res.render('register', {
+        title: 'Create an account',
+        error: 'That email address is already registered.',
+        form: req.body,
+      });
+    }
 
-		const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
+    const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
 
-		await db.execute(
-			`INSERT INTO Customer (username, first_name, last_name, email, password, shipping_address)
+    await db.execute(
+      `INSERT INTO Customer (username, first_name, last_name, email, password, shipping_address)
        VALUES (?, ?, ?, ?, ?, ?)`,
-			[username, firstName, lastName, email, hashedPassword, shippingAddress]
-		);
+      [username, firstName, lastName, email, hashedPassword, shippingAddress]
+    );
 
-		req.session.flash = {
-			type: 'ok',
-			text: 'Your account was created. Please log in.',
-		};
-		res.redirect('/login');
-	} catch (error) {
-		next(error);
-	}
+    req.session.flash = {
+      type: 'ok',
+      text: 'Your account was created. Please log in.',
+    };
+    res.redirect('/login');
+  } catch (error) {
+    next(error);
+  }
 }
 
 export function getLogin(req, res) {
-	if (req.session.user) {
-		return res.redirect('/');
-	}
+  if (req.session.user) {
+    return res.redirect(req.session.user.role === 'employee' ? '/emp_main' : '/');
+  }
 
-	const msg = req.session.flash || null;
-	delete req.session.flash;
+  const msg = res.locals.flash || null;
 
-	res.render('login', {
-		title: 'Customer login',
-		msg,
-	});
+  res.render('login', {
+    title: 'Customer login',
+    msg,
+  });
 }
 
 export async function postLogin(req, res, next) {
-	try {
-		const username = (req.body.username || '').trim();
-		const password = req.body.password || '';
+  try {
+    const username = (req.body.username || '').trim();
+    const password = req.body.password || '';
 
-		if (!username || !password) {
-			return res.render('login', {
-				title: 'Customer login',
-				msg: { type: 'error', text: 'Username and password are required.' },
-			});
-		}
+    if (!username || !password) {
+      return res.render('login', {
+        title: 'Customer login',
+        msg: { type: 'error', text: 'Username and password are required.' },
+      });
+    }
 
-		const [rows] = await db.execute(
+    const [rows] = await db.execute(
       'SELECT customer_id, username, first_name, last_name, password FROM Customer WHERE username = ?',
       [username]
     );
 
-		if (rows.length === 0) {
-			return res.render('login', {
-				title: 'Customer login',
-				msg: { type: 'error', text: 'Invalid username.' },
-			});
-		}
+    if (rows.length === 0) {
+      return res.render('login', {
+        title: 'Customer login',
+        msg: { type: 'error', text: 'Wrong username or password.' },
+      });
+    }
 
-		const customer = rows[0];
-		const isMatch = await bcrypt.compare(password, customer.password.trim());
+    const customer = rows[0];
+    const isMatch = await bcrypt.compare(password, customer.password.trim());
 
-		if (!isMatch) {
-			return res.render('login', {
-				title: 'Customer login',
-				msg: { type: 'error', text: 'Invalid password.' },
-			});
-		}
+    if (!isMatch) {
+      return res.render('login', {
+        title: 'Customer login',
+        msg: { type: 'error', text: 'Wrong username or password.' },
+      });
+    }
 
-		const fullName = [customer.first_name, customer.last_name]
+    const fullName = [customer.first_name, customer.last_name]
       .map((s) => (s || '').trim())
       .filter(Boolean)
       .join(' ');
@@ -174,35 +173,115 @@ export async function postLogin(req, res, next) {
       role: 'customer',
     };
 
-		res.redirect('/');
-	} catch (error) {
-		next(error);
-	}
+    res.redirect('/');
+  } catch (error) {
+    next(error);
+  }
 }
 
-// logout example
-export function postLogout(req, res, next) {
-	req.session.destroy((error) => {
-		if (error) {
-			next(error);
-			return;
-		}
+export function getLogoutConfirm(req, res) {
+  if (!req.session?.user) {
+    return res.redirect('/login');
+  }
+  res.render('logout', { title: 'Log out' });
+}
 
-		res.clearCookie('connect.sid');
-		res.redirect('/login');
-	});
+export function postLogout(req, res, next) {
+  const wasEmployee = req.session?.user?.role === 'employee';
+  req.session.destroy((error) => {
+    if (error) {
+      next(error);
+      return;
+    }
+
+    res.clearCookie('connect.sid');
+    res.redirect(wasEmployee ? '/emp_login' : '/');
+  });
+}
+
+export function getChangePassword(req, res) {
+  if (!req.session?.user || req.session.user.role !== 'customer') {
+    return res.redirect('/login');
+  }
+
+  res.render('change_password', {
+    title: 'Change password',
+    msg: null,
+  });
+}
+
+export async function postChangePassword(req, res, next) {
+  try {
+    if (!req.session?.user || req.session.user.role !== 'customer') {
+      return res.redirect('/login');
+    }
+
+    const customerId = req.session.user.customer_id ?? req.session.user.id;
+    const currentPassword = req.body.current_password || '';
+    const newPassword = req.body.new_password || '';
+    const confirmPassword = req.body.confirm_password || '';
+
+    const [rows] = await db.execute(
+      'SELECT password FROM Customer WHERE customer_id = ?',
+      [customerId]
+    );
+
+    if (rows.length === 0) {
+      return res.redirect('/login');
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, rows[0].password.trim());
+    if (!isMatch) {
+      return res.render('change_password', {
+        title: 'Change password',
+        msg: { type: 'error', text: 'Current password is incorrect.' },
+      });
+    }
+
+    if (newPassword.length < 8) {
+      return res.render('change_password', {
+        title: 'Change password',
+        msg: { type: 'error', text: 'New password must be at least 8 characters.' },
+      });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.render('change_password', {
+        title: 'Change password',
+        msg: { type: 'error', text: 'The two new passwords do not match.' },
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    await db.execute(
+      'UPDATE Customer SET password = ? WHERE customer_id = ?',
+      [hashedPassword, customerId]
+    );
+
+    req.session.flash = {
+      type: 'ok',
+      text: 'Your password has been updated.',
+    };
+    res.redirect('/');
+  } catch (error) {
+    next(error);
+  }
 }
 
 // parameter route example
 export function getParameter(req, res) {
-	const parameter = req.params.id;
+  const parameter = req.params.id;
 
-	console.log(`Your parameter id is: ${parameter}`);
-	res.json({ message: 'Hello there!', parameter });
+  console.log(`Your parameter id is: ${parameter}`);
+  res.json({ message: 'Hello there!', parameter });
 }
 
 export async function getCategories(req, res, next) {
   try {
+    if (req.session?.user?.role === 'employee') {
+      return res.redirect('/emp_main');
+    }
+
     const [categories] = await db.execute(
       'SELECT name, description FROM Category ORDER BY name'
     );
@@ -210,8 +289,8 @@ export async function getCategories(req, res, next) {
     res.render('cust_main', {
       title: 'Shop by Category',
       categories,
-	  products: [],
-	  selectedCategory: '',
+      products: [],
+      selectedCategory: '',
     });
   } catch (error) {
     next(error);
@@ -219,7 +298,11 @@ export async function getCategories(req, res, next) {
 }
 
 export async function getProductsByCategory(req, res, next) {
-	try {
+  try {
+    if (req.session?.user?.role === 'employee') {
+      return res.redirect('/emp_main');
+    }
+
     const selectedCategory = (req.query.category || '').trim();
 
     const [categories] = await db.execute(
@@ -256,7 +339,7 @@ export async function getProductsByCategory(req, res, next) {
 
 export async function postAddToCart(req, res, next) {
   try {
-    if (!req.session?.user) {
+    if (!req.session?.user || req.session.user.role !== 'customer') {
       return res.redirect('/login');
     }
 
@@ -315,7 +398,7 @@ export async function postAddToCart(req, res, next) {
 
 export async function getCart(req, res, next) {
   try {
-    if (!req.session?.user) {
+    if (!req.session?.user || req.session.user.role !== 'customer') {
       return res.redirect('/login');
     }
 
@@ -362,7 +445,7 @@ export async function getCart(req, res, next) {
 
 export async function postUpdateCart(req, res, next) {
   try {
-    if (!req.session?.user) {
+    if (!req.session?.user || req.session.user.role !== 'customer') {
       return res.redirect('/login');
     }
 
@@ -420,7 +503,7 @@ export async function postUpdateCart(req, res, next) {
 
     req.session.flash = {
       type: 'ok',
-      text: `The quantity was updated.`,
+      text: 'The quantity was updated.',
     };
     res.redirect('/cart');
   } catch (error) {
@@ -430,7 +513,7 @@ export async function postUpdateCart(req, res, next) {
 
 export async function postRemoveFromCart(req, res, next) {
   try {
-    if (!req.session?.user) {
+    if (!req.session?.user || req.session.user.role !== 'customer') {
       return res.redirect('/login');
     }
 
@@ -465,7 +548,7 @@ export async function postRemoveFromCart(req, res, next) {
 export async function postCheckout(req, res, next) {
   let conn;
   try {
-    if (!req.session?.user) {
+    if (!req.session?.user || req.session.user.role !== 'customer') {
       return res.redirect('/login');
     }
 
@@ -497,36 +580,36 @@ export async function postCheckout(req, res, next) {
     const badProductId = outVars?.badProductId;
 
     if (badProductId != null) {
-    const [prodRows] = await conn.execute(
-      'SELECT name, stock, discontinued FROM Product WHERE product_id = ?',
-      [badProductId]
-    );
-    const prod = prodRows[0];
-    const stock = Number(prod?.stock ?? 0);
-    const isDiscontinued = parseDbBool(prod?.discontinued);
+      const [prodRows] = await conn.execute(
+        'SELECT name, stock, discontinued FROM Product WHERE product_id = ?',
+        [badProductId]
+      );
+      const prod = prodRows[0];
+      const stock = Number(prod?.stock ?? 0);
+      const isDiscontinued = parseDbBool(prod?.discontinued);
 
-    if (isDiscontinued) {
-      req.session.cartWarning = {
-        productId: Number(badProductId),
-        text: 'discontinued',
-      };
-      req.session.flash = {
-        type: 'error',
-        text: `${prod?.name || 'An item'} is discontinued and unavailable. Please remove it from your cart before checking out.`,
-      };
-    } else {
-      req.session.cartWarning = {
-        productId: Number(badProductId),
-        text: `only ${stock} left in stock`,
-      };
-      req.session.flash = {
-        type: 'error',
-        text: `Not enough stock for ${prod?.name || 'an item'}: only ${stock} left. Please update or remove this item. Nothing was charged and no order was created.`,
-      };
+      if (isDiscontinued) {
+        req.session.cartWarning = {
+          productId: Number(badProductId),
+          text: 'discontinued',
+        };
+        req.session.flash = {
+          type: 'error',
+          text: `${prod?.name || 'An item'} is discontinued and unavailable. Please remove it from your cart before checking out.`,
+        };
+      } else {
+        req.session.cartWarning = {
+          productId: Number(badProductId),
+          text: `only ${stock} left in stock`,
+        };
+        req.session.flash = {
+          type: 'error',
+          text: `Not enough stock for ${prod?.name || 'an item'}: only ${stock} left. Please update or remove this item. Nothing was charged and no order was created.`,
+        };
+      }
+
+      return res.redirect('/cart');
     }
-
-    return res.redirect('/cart');
-  }
 
     if (!orderId) {
       req.session.flash = {
@@ -552,7 +635,7 @@ export async function postCheckout(req, res, next) {
 
 export async function getOrders(req, res, next) {
   try {
-    if (!req.session?.user) {
+    if (!req.session?.user || req.session.user.role !== 'customer') {
       return res.redirect('/login');
     }
 
@@ -635,9 +718,11 @@ export function getEmployeeLogin(req, res) {
       req.session.user.mustResetPassword ? '/emp_reset_password' : '/emp_main'
     );
   }
+  if (req.session.user?.role === 'customer') {
+    return res.redirect('/');
+  }
 
-  const msg = req.session.flash || null;
-  delete req.session.flash;
+  const msg = res.locals.flash || null;
 
   res.render('emp_login', {
     title: 'Employee login',
@@ -703,8 +788,7 @@ export function getEmployeeResetPassword(req, res) {
     return res.redirect('/emp_login');
   }
 
-  const msg = req.session.flash || null;
-  delete req.session.flash;
+  const msg = res.locals.flash || null;
 
   res.render('emp_reset_password', {
     title: 'Set your new password',
@@ -764,7 +848,6 @@ export async function getEmployeeMain(req, res, next) {
 
     const selectedProductId = Number.parseInt(req.query.productId, 10);
 
-    // Adjust column names if your Product table uses different names (e.g., category vs category_name)
     const [products] = await db.execute(
       `SELECT product_id,
               name,
@@ -891,8 +974,7 @@ export async function getEmployeeMain(req, res, next) {
         });
     }
 
-    const msg = req.session.flash || null;
-    delete req.session.flash;
+    const msg = res.locals.flash || null;
 
     res.render('emp_main', {
       title: 'Employee Main Page',

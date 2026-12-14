@@ -1,0 +1,15 @@
+<%- include('partials/header', { title }) %>
+
+<% if (user) { %>
+  <p class="welcome">Welcome, <%= user.name || user.username %>!</p>
+<% } %>
+
+<h1>Log out</h1>
+<p>Do you really want to log out?</p>
+
+<form class="box" action="/logout" method="POST">
+  <button type="submit">Log out</button>
+  <a class="button secondary" href="<%= (user && user.role === 'employee') ? '/emp_main' : '/' %>">Stay logged in</a>
+</form>
+
+<%- include('partials/footer') %>
