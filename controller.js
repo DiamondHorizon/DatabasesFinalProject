@@ -141,9 +141,9 @@ export async function postLogin(req, res, next) {
 		}
 
 		const [rows] = await db.execute(
-			'SELECT customer_id, username, password FROM Customer WHERE username = ?',
-			[username]
-		);
+      'SELECT customer_id, username, first_name, last_name, password FROM Customer WHERE username = ?',
+      [username]
+    );
 
 		if (rows.length === 0) {
 			return res.render('login', {
@@ -162,11 +162,17 @@ export async function postLogin(req, res, next) {
 			});
 		}
 
-		req.session.user = {
-			customer_id: customer.customer_id,
-			username: customer.username,
-			role: 'customer',
-		};
+		const fullName = [customer.first_name, customer.last_name]
+      .map((s) => (s || '').trim())
+      .filter(Boolean)
+      .join(' ');
+
+    req.session.user = {
+      customer_id: customer.customer_id,
+      username: customer.username,
+      name: fullName || customer.first_name || customer.username,
+      role: 'customer',
+    };
 
 		res.redirect('/');
 	} catch (error) {

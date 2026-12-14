@@ -1,7 +1,7 @@
 <%- include('partials/header', { title: title }); -%>
 
 <% if (user) { %>
-  <p class="welcome">Welcome <%= user.username %>!</p>
+  <p class="welcome">Welcome <%= user.name %>!</p>
 <% } 
   if (flash) { %>
     <div class="msg <%= flash.type %>"><%= flash.text %></div>

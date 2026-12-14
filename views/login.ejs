@@ -2,8 +2,9 @@
 
 <h1>Customer login</h1>
 
-<% if (typeof msg !== 'undefined' && msg) { %>
-  <p class="msg <%= msg.type %>"><%= msg.text %></p>
+<% const banner = (typeof msg !== 'undefined' && msg) ? msg : ((typeof flash !== 'undefined' && flash) ? flash : null); %>
+<% if (banner) { %>
+  <p class="msg <%= banner.type %>"><%= banner.text %></p>
 <% } %>
 
 <form class="box" action="/login" method="POST">
